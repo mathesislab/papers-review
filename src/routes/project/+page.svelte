@@ -647,14 +647,13 @@
 {/snippet}
 
 <!-- the colour of the app's windows (the settings), at the top, to tell them apart among others (a right-click
-     chooses it); the tabs of the project, a lone tab of the files alone no tab to show -->
+     chooses it); the tabs of the project, a single tab too (papers-write's strip shows it, to be closed) -->
 {#if project}
   <ProjectFrame
     {side}
     colour={barColour}
     colourTitle="The colour of the windows (Settings): right-click to choose"
     oncolourmenu={colourMenu}
-    least={file ? 1 : 2}
     extra={addButton}
     bar={showBar ? tiles : undefined}
     sidebar={filesPanel}
