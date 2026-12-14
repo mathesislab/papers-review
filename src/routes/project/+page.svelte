@@ -499,9 +499,10 @@
   onMount(() => {
     ready(
       (async () => {
-        await Promise.all([loadSettings(), loadBar()]);
+        // each part on its own: one that fails (its error said) leaves the page with the others, not blank
+        await Promise.allSettled([loadSettings(), loadBar()]);
         await load();
-        await readFile();
+        await readFile().catch((e) => (error = String(e)));
         await tick();
         if (front?.kind === "pdf") await pdfIn.promise;
         else if (edited) await textIn.promise;

@@ -124,10 +124,12 @@
   }
 
   onMount(() => {
-    Promise.all([invoke<Settings>("settings"), updates.load()]).then(([s]) => {
+    // the settings shown whether or not the updates could be read
+    invoke<Settings>("settings").then((s) => {
       settings = s;
       if (location.hash) show(location.hash.slice(1));
     });
+    updates.load().catch(() => {});
     const unlisten = [
       listen<Settings>("settings-changed", (e) => (settings = e.payload)),
       listen<string>("section", (e) => show(e.payload)),
