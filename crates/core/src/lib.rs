@@ -4,6 +4,8 @@
 pub mod colour;
 pub mod files;
 pub mod project;
+#[cfg(test)]
+mod properties;
 
 pub use colour::Colour;
 pub use files::{Kind, Node};

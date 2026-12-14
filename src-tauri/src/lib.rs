@@ -7,6 +7,8 @@ mod files;
 mod manuscript;
 mod menu;
 mod pane;
+#[cfg(test)]
+mod properties;
 mod refs;
 mod review;
 mod settings;
