@@ -11,6 +11,7 @@ use papers_core::{BibWatch, Found, Library, Matching};
 use papers_rs::config::{MachineConfig, find_config};
 use tauri::{AppHandle, Emitter, EventTarget, Manager};
 
+use crate::Unpoisoned;
 use crate::{AppState, pane, windows};
 
 /// The references of each project open, by its folder. A project's slot is made when its references are first
@@ -70,14 +71,14 @@ pub fn search(library: &Library, query: &str, limit: usize) -> Found {
 /// The slot of the references of the project of `root`.
 fn slot(app: &AppHandle, root: &Path) -> Arc<Mutex<Option<Refs>>> {
     let state = app.state::<AppState>();
-    let mut loaded = state.references.lock().unwrap();
+    let mut loaded = state.references.locked();
     loaded.entry(root.to_path_buf()).or_default().clone()
 }
 
 /// `read` given the references of the project of `root`, loaded if they are not.
 fn with<T>(app: &AppHandle, root: &Path, read: impl FnOnce(&Refs) -> T) -> T {
     let slot = slot(app, root);
-    let mut refs = slot.lock().unwrap();
+    let mut refs = slot.locked();
     read(refs.get_or_insert_with(|| Refs::new(app, root, discover(app, root))))
 }
 
@@ -94,7 +95,7 @@ pub fn sources_of(app: &AppHandle, root: &Path) -> Vec<PathBuf> {
 /// The files of the project of `root` changed (a `.bib` came or went, or was linked): its references are read
 /// again when the files they come from are other than before. Nothing when they were not loaded.
 pub fn refresh(app: &AppHandle, root: &Path) {
-    let loaded = app.state::<AppState>().references.lock().unwrap().get(root).cloned();
+    let loaded = app.state::<AppState>().references.locked().get(root).cloned();
     let Some(slot) = loaded else {
         return;
     };
@@ -102,7 +103,7 @@ pub fn refresh(app: &AppHandle, root: &Path) {
     // off the thread of the caller: the files are listed, and a library may be long to load
     std::thread::spawn(move || {
         let sources = discover(&handle, &root);
-        let mut refs = slot.lock().unwrap();
+        let mut refs = slot.locked();
         if refs.as_ref().is_some_and(|r| r.sources != sources) {
             *refs = Some(Refs::new(&handle, &root, sources));
             drop(refs);
@@ -113,13 +114,13 @@ pub fn refresh(app: &AppHandle, root: &Path) {
 
 /// A `.bib` file of the references changed: they are read again, and the pages told.
 fn reload(app: &AppHandle, root: &Path) {
-    let loaded = app.state::<AppState>().references.lock().unwrap().get(root).cloned();
+    let loaded = app.state::<AppState>().references.locked().get(root).cloned();
     // none: the project was closed since
     let Some(slot) = loaded else {
         return;
     };
     {
-        let mut refs = slot.lock().unwrap();
+        let mut refs = slot.locked();
         if refs.is_none() {
             return;
         }
@@ -130,7 +131,7 @@ fn reload(app: &AppHandle, root: &Path) {
 
 /// The project of `root` closed: its references are dropped, and its files no longer watched.
 pub fn unload(app: &AppHandle, root: &Path) {
-    app.state::<AppState>().references.lock().unwrap().remove(root);
+    app.state::<AppState>().references.locked().remove(root);
 }
 
 /// The pages and the pane of the project's window told that the references were read again.

@@ -12,6 +12,7 @@ use papers_tabs::{Host, Layout, SavedWindow, Sidebars, Target, WindowStyle, Wind
 use review_core::{Colour, Project};
 use tauri::{AppHandle, Emitter, EventTarget, Manager, WebviewUrl, WebviewWindowBuilder, Window};
 
+use crate::Unpoisoned;
 use crate::{AppState, files, menu, pane, refs, review};
 
 /// The start window: the projects opened last, and Open.
@@ -75,7 +76,7 @@ pub fn reopen(app: &AppHandle) {
 /// until the project is defined when it has none), its review watched.
 pub fn load(app: &AppHandle, root: &Path) -> Result<(), String> {
     let state = app.state::<AppState>();
-    if state.projects.lock().unwrap().contains_key(root) {
+    if state.projects.locked().contains_key(root) {
         return Ok(());
     }
     let mut project = Project::open(root).map_err(|e| e.to_string())?;
@@ -91,30 +92,30 @@ pub fn load(app: &AppHandle, root: &Path) -> Result<(), String> {
             .set_colour(Colour::next(&in_use))
             .map_err(|e| e.to_string())?;
     }
-    state.projects.lock().unwrap().insert(root.to_path_buf(), project);
+    state.projects.locked().insert(root.to_path_buf(), project);
     review::watch(app, root);
     Ok(())
 }
 
 /// Whether the project of `root` is loaded and yet to be defined (it has no `review.toml`).
 pub fn is_new(app: &AppHandle, root: &Path) -> bool {
-    app.state::<AppState>().projects.lock().unwrap().get(root).is_some_and(Project::is_new)
+    app.state::<AppState>().projects.locked().get(root).is_some_and(Project::is_new)
 }
 
 /// The project of `root` unloaded, when no page shows it.
 pub fn release(app: &AppHandle, root: &Path) {
     let state = app.state::<AppState>();
-    if state.pages.lock().unwrap().values().any(|p| p.root == root) {
+    if state.pages.locked().values().any(|p| p.root == root) {
         return;
     }
-    state.projects.lock().unwrap().remove(root);
+    state.projects.locked().remove(root);
     review::unwatch(app, root);
     refs::unload(app, root);
 }
 
 /// Whether the projects share a window, with a bar to switch between them.
 fn bar_on(app: &AppHandle) -> bool {
-    app.state::<AppState>().settings.lock().unwrap().project_bar
+    app.state::<AppState>().settings.locked().project_bar
 }
 
 /// Open the project of a folder: in the window in front when the project bar is on (and added to the bar), else in
@@ -143,7 +144,7 @@ fn show(app: &AppHandle, root: &Path, into: Target) -> Result<(), String> {
     }
     let state = app.state::<AppState>();
     {
-        let mut saved = state.saved.lock().unwrap();
+        let mut saved = state.saved.locked();
         // a new project is a recent one once it is defined
         if !is_new(app, root) {
             saved.remembered(root);
@@ -179,10 +180,10 @@ fn close_project(app: &AppHandle, root: &Path) {
 /// before it, or closes when none is left.
 pub fn remove_from_bar(app: &AppHandle, root: &Path) {
     let state = app.state::<AppState>();
-    if !state.saved.lock().unwrap().bar.iter().any(|b| b == root) {
+    if !state.saved.locked().bar.iter().any(|b| b == root) {
         return;
     }
-    state.saved.lock().unwrap().bar.retain(|b| b != root);
+    state.saved.locked().bar.retain(|b| b != root);
     state.save();
     if bar_on(app) {
         close_project(app, root);
@@ -195,11 +196,11 @@ pub fn remove_from_bar(app: &AppHandle, root: &Path) {
 /// written, and it was never a recent project.
 pub fn cancel(app: &AppHandle, root: &Path) {
     let state = app.state::<AppState>();
-    state.saved.lock().unwrap().bar.retain(|b| b != root);
+    state.saved.locked().bar.retain(|b| b != root);
     state.save();
     close_project(app, root);
     // a folder made from a manuscript for it: not kept either
-    let started = state.started.lock().unwrap().remove(root);
+    let started = state.started.locked().remove(root);
     if let Some(pdf) = started {
         crate::manuscript::undo(app, root, &pdf);
         state.save();
@@ -212,8 +213,8 @@ pub fn cancel(app: &AppHandle, root: &Path) {
 /// than before), and its pages told.
 pub fn created(app: &AppHandle, root: &Path) {
     let state = app.state::<AppState>();
-    state.saved.lock().unwrap().remembered(root);
-    state.started.lock().unwrap().remove(root);
+    state.saved.locked().remembered(root);
+    state.started.locked().remove(root);
     state.save();
     review::moved(app, root);
     relabelled(app, root);
@@ -224,7 +225,7 @@ pub fn created(app: &AppHandle, root: &Path) {
 pub fn settings_changed(app: &AppHandle) {
     let state = app.state::<AppState>();
     if bar_on(app) {
-        let mut saved = state.saved.lock().unwrap();
+        let mut saved = state.saved.locked();
         for root in papers_tabs::projects(app) {
             saved.barred(&root);
         }
@@ -261,7 +262,7 @@ pub fn root_of(app: &AppHandle, window: &str) -> Option<PathBuf> {
 
 /// What a page shows.
 pub fn page(app: &AppHandle, page: &str) -> Option<Page> {
-    app.state::<AppState>().pages.lock().unwrap().get(page).cloned()
+    app.state::<AppState>().pages.locked().get(page).cloned()
 }
 
 /// The window that holds the project of `root`, as a list (none or one).
@@ -300,7 +301,7 @@ pub fn open_file(app: &AppHandle, root: &Path, path: &Path, from: Option<&str>) 
 /// The page shows another file from now on (none: its project's files alone): its tab, its watch, and the page
 /// told (`opened`) to show it.
 pub fn shows(app: &AppHandle, label: &str, path: Option<&Path>) {
-    if let Some(page) = app.state::<AppState>().pages.lock().unwrap().get_mut(label) {
+    if let Some(page) = app.state::<AppState>().pages.locked().get_mut(label) {
         page.path = path.map(Path::to_path_buf);
     }
     files::unwatch_all(app, label);
@@ -328,7 +329,7 @@ fn make_page(app: &AppHandle, root: &Path, file: Option<&Path>) -> Result<String
         .unwrap()
         .insert(label.clone(), Page { root: root.to_path_buf(), path: file.map(Path::to_path_buf) });
     if let Err(e) = papers_tabs::add(app, &label, "project", Some(root)) {
-        state.pages.lock().unwrap().remove(&label);
+        state.pages.locked().remove(&label);
         release(app, root);
         return Err(e.to_string());
     }
@@ -376,7 +377,7 @@ impl Host for Review {
     fn window_title(&self, app: &AppHandle, label: &str, tab: &str) -> String {
         let root = page(app, label).map(|p| p.root);
         let state = app.state::<AppState>();
-        let projects = state.projects.lock().unwrap();
+        let projects = state.projects.locked();
         root.and_then(|r| projects.get(&r).map(Project::name)).unwrap_or_else(|| tab.to_string())
     }
 
@@ -420,7 +421,7 @@ impl Host for Review {
     }
 
     fn closed(&self, app: &AppHandle, label: &str) {
-        let page = app.state::<AppState>().pages.lock().unwrap().remove(label);
+        let page = app.state::<AppState>().pages.locked().remove(label);
         files::unwatch_all(app, label);
         pane::page_closed(app, label);
         if let Some(page) = page {
@@ -441,13 +442,13 @@ impl Host for Review {
     }
 
     fn layout(&self, app: &AppHandle, root: &Path) -> Layout {
-        app.state::<AppState>().saved.lock().unwrap().tabs.get(root).cloned().unwrap_or_default()
+        app.state::<AppState>().saved.locked().tabs.get(root).cloned().unwrap_or_default()
     }
 
     fn save_layouts(&self, app: &AppHandle, layouts: Vec<(PathBuf, Layout)>) {
         let state = app.state::<AppState>();
         let changed = {
-            let mut saved = state.saved.lock().unwrap();
+            let mut saved = state.saved.locked();
             let mut changed = false;
             for (root, layout) in layouts {
                 changed |= saved.tabs.get(&root) != Some(&layout);
@@ -461,13 +462,13 @@ impl Host for Review {
     }
 
     fn saved_windows(&self, app: &AppHandle) -> Vec<SavedWindow> {
-        app.state::<AppState>().saved.lock().unwrap().windows.clone()
+        app.state::<AppState>().saved.locked().windows.clone()
     }
 
     fn save_windows(&self, app: &AppHandle, windows: Vec<SavedWindow>) {
         let state = app.state::<AppState>();
         let changed = {
-            let mut saved = state.saved.lock().unwrap();
+            let mut saved = state.saved.locked();
             let changed = saved.windows != windows;
             saved.windows = windows;
             changed
@@ -480,7 +481,7 @@ impl Host for Review {
     fn with_sidebars(&self, app: &AppHandle, f: &mut dyn FnMut(&mut Sidebars)) {
         let state = app.state::<AppState>();
         let changed = {
-            let mut saved = state.saved.lock().unwrap();
+            let mut saved = state.saved.locked();
             let before = saved.sidebars.clone();
             f(&mut saved.sidebars);
             saved.sidebars != before

@@ -16,6 +16,7 @@ use serde_json::Value;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::DialogExt;
 
+use crate::Unpoisoned;
 use crate::settings::Settings;
 use papers_tabs::Layout;
 use crate::{AppState, windows};
@@ -176,7 +177,7 @@ fn make_folder(parent: &Path, name: &str) -> io::Result<PathBuf> {
 /// Blocks, so not for the thread of the app.
 fn reviews_folder(app: &AppHandle) -> Option<PathBuf> {
     let state = app.state::<AppState>();
-    let set = state.settings.lock().unwrap().reviews_folder.clone();
+    let set = state.settings.locked().reviews_folder.clone();
     if set.is_some() {
         return set;
     }
@@ -190,7 +191,7 @@ fn reviews_folder(app: &AppHandle) -> Option<PathBuf> {
         .ok()?;
     let settings = Settings {
         reviews_folder: Some(folder.clone()),
-        ..state.settings.lock().unwrap().clone()
+        ..state.settings.locked().clone()
     };
     crate::apply_settings(app, settings);
     Some(folder)
@@ -217,12 +218,12 @@ pub fn start(app: &AppHandle, pdf: &Path) -> Result<(), String> {
     }
     let root = folder.canonicalize().map_err(|e| format!("{}: {e}", folder.display()))?;
     let copy = root.join(copy.file_name().unwrap_or_default());
-    state.started.lock().unwrap().insert(root.clone(), copy.clone());
+    state.started.locked().insert(root.clone(), copy.clone());
     // the project is loaded, with what was read set in it (nothing is written until it is defined), and the PDF
     // is in its saved layout, before its page asks for either
     windows::load(app, &root)?;
     {
-        let mut projects = state.projects.lock().unwrap();
+        let mut projects = state.projects.locked();
         if let Some(project) = projects.get_mut(&root) {
             let set = project
                 .set_title(manuscript.title)
@@ -234,9 +235,9 @@ pub fn start(app: &AppHandle, pdf: &Path) -> Result<(), String> {
         }
     }
     let layout = Layout { files: vec![copy.clone()], front: Some(copy), ..Layout::default() };
-    state.saved.lock().unwrap().tabs.insert(root.clone(), layout);
+    state.saved.locked().tabs.insert(root.clone(), layout);
     windows::open_project(app, &root).inspect_err(|_| {
-        state.saved.lock().unwrap().tabs.remove(&root);
+        state.saved.locked().tabs.remove(&root);
         windows::release(app, &root);
     })
 }
@@ -255,7 +256,7 @@ pub fn begin(app: &AppHandle, pdf: PathBuf) {
 /// A new review from a manuscript cancelled: its saved layout goes, and its folder, holding nothing but the PDF
 /// copied in, goes to the Trash (taken back from there if need be).
 pub fn undo(app: &AppHandle, root: &Path, pdf: &Path) {
-    app.state::<AppState>().saved.lock().unwrap().tabs.remove(root);
+    app.state::<AppState>().saved.locked().tabs.remove(root);
     if holds_only(root, pdf)
         && let Err(e) = crate::trash::trash(root)
     {

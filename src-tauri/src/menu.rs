@@ -8,6 +8,7 @@ use tauri::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, EventTarget, Manager, Wry};
 use tauri_plugin_dialog::DialogExt;
 
+use crate::Unpoisoned;
 use crate::{AppState, manuscript, pane, windows};
 
 /// The commands of the page, by the id of their item.
@@ -33,7 +34,7 @@ const PAGE: &[&str] = &[
 pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let item = |id: &str, text: &str, keys: Option<&str>| MenuItem::with_id(app, id, text, true, keys);
     let separator = || PredefinedMenuItem::separator(app);
-    let recent = app.state::<AppState>().saved.lock().unwrap().recent.clone();
+    let recent = app.state::<AppState>().saved.locked().recent.clone();
     let mut recent_items = Vec::new();
     for (i, root) in recent.iter().enumerate() {
         let name = root
@@ -161,8 +162,8 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     }
     // the projects of the bar, ⌥⌘1 to ⌥⌘9 for the first nine (⌘1 to ⌘9 are the tabs')
     let state = app.state::<AppState>();
-    let bar = state.saved.lock().unwrap().bar.clone();
-    if state.settings.lock().unwrap().project_bar && !bar.is_empty() {
+    let bar = state.saved.locked().bar.clone();
+    if state.settings.locked().project_bar && !bar.is_empty() {
         window.append(&separator()?)?;
         for (i, project) in crate::bar_items(&bar).iter().enumerate() {
             let keys = (i < 9).then(|| format!("Alt+CmdOrCtrl+{}", i + 1));
@@ -195,7 +196,7 @@ pub fn on_event(app: &AppHandle, event: MenuEvent) {
         "check-updates" => windows::show_settings(app, Some("updates")),
         "clear-recent" => {
             let state = app.state::<AppState>();
-            state.saved.lock().unwrap().recent.clear();
+            state.saved.locked().recent.clear();
             state.save();
             update(app);
         }
@@ -230,7 +231,7 @@ pub fn on_event(app: &AppHandle, event: MenuEvent) {
         }
         _ if id.starts_with("recent:") => {
             let root: Option<PathBuf> = id["recent:".len()..].parse::<usize>().ok().and_then(|i| {
-                app.state::<AppState>().saved.lock().unwrap().recent.get(i).cloned()
+                app.state::<AppState>().saved.locked().recent.get(i).cloned()
             });
             if let Some(root) = root
                 && let Err(e) = windows::open_project(app, &root)
@@ -242,7 +243,7 @@ pub fn on_event(app: &AppHandle, event: MenuEvent) {
             let root: Option<PathBuf> = id["bar:".len()..]
                 .parse::<usize>()
                 .ok()
-                .and_then(|i| app.state::<AppState>().saved.lock().unwrap().bar.get(i).cloned());
+                .and_then(|i| app.state::<AppState>().saved.locked().bar.get(i).cloned());
             let switched = match (root, papers_tabs::front_window(app)) {
                 (Some(root), Some(window)) => windows::switch(app, &window, &root),
                 (Some(root), None) => windows::open_project(app, &root),
@@ -278,7 +279,7 @@ fn edit(app: &AppHandle, name: &str) {
     };
     let label = window.label();
     if let Some(page) = papers_tabs::front_of(app, label) {
-        let pane_has_keys = app.state::<AppState>().panes.lock().unwrap().focused.contains(label);
+        let pane_has_keys = app.state::<AppState>().panes.locked().focused.contains(label);
         let target = if pane_has_keys { pane::label(label) } else { page };
         let _ = app.emit_to(EventTarget::webview(target), "edit", name);
     } else if matches!(name, "undo" | "redo")

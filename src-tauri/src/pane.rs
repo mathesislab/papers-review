@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, EventTarget, LogicalPosition, LogicalSize, Manager, Rect, WebviewBuilder, WebviewUrl, Window};
 
+use crate::Unpoisoned;
 use crate::state::{Dock, Frame, PaneLayout};
 use crate::{AppState, windows};
 
@@ -108,7 +109,7 @@ fn layout_of(app: &AppHandle, window: &str) -> Option<(PathBuf, PaneLayout)> {
 
 fn keep(app: &AppHandle, root: PathBuf, layout: PaneLayout) {
     let state = app.state::<AppState>();
-    state.saved.lock().unwrap().panes.insert(root, layout);
+    state.saved.locked().panes.insert(root, layout);
     state.save();
 }
 
@@ -199,7 +200,7 @@ pub fn place(app: &AppHandle, window: &str) {
     let state = app.state::<AppState>();
     let front = papers_tabs::front_of(app, window);
     let (area, covered) = {
-        let panes = state.panes.lock().unwrap();
+        let panes = state.panes.locked();
         (panes.areas.get(window).copied(), front.is_some_and(|f| panes.covered.contains(&f)))
     };
     let Some(area) = area.filter(|_| layout.shown && !covered) else {
@@ -216,7 +217,7 @@ pub fn place(app: &AppHandle, window: &str) {
     });
     let _ = pane.show();
     let placed = Placed { dock: layout.dock, collapsed: layout.collapsed };
-    state.panes.lock().unwrap().placed.insert(window.to_string(), placed.clone());
+    state.panes.locked().placed.insert(window.to_string(), placed.clone());
     let _ = app.emit_to(EventTarget::webview(label(window)), "pane-placed", placed);
 }
 
@@ -235,7 +236,7 @@ fn title_bar(app: &AppHandle, window: &str, viewport: f64) -> f64 {
 
 /// Where the pane of `window` was placed last: its page loads after the first placing.
 pub fn placement(app: &AppHandle, window: &str) -> Option<Placed> {
-    app.state::<AppState>().panes.lock().unwrap().placed.get(window).cloned()
+    app.state::<AppState>().panes.locked().placed.get(window).cloned()
 }
 
 /// The pane made for a window as its first page comes (above it), or brought above the pages as another comes.
@@ -285,7 +286,7 @@ pub fn set_area(app: &AppHandle, page: &str, area: Area) {
     let window = window.as_str();
     let changed = {
         let state = app.state::<AppState>();
-        let mut panes = state.panes.lock().unwrap();
+        let mut panes = state.panes.locked();
         panes.areas.insert(window.to_string(), area) != Some(area)
     };
     if changed {
@@ -363,7 +364,7 @@ pub fn insert(app: &AppHandle, window: &str, text: &str) {
 pub fn set_covered(app: &AppHandle, page: &str, covered: bool) {
     {
         let state = app.state::<AppState>();
-        let mut panes = state.panes.lock().unwrap();
+        let mut panes = state.panes.locked();
         if covered {
             panes.covered.insert(page.to_string());
         } else {
@@ -377,7 +378,7 @@ pub fn set_covered(app: &AppHandle, page: &str, covered: bool) {
 
 /// The keys from the pane back to the page in front (and its PDF).
 fn keys_to_page(app: &AppHandle, window: &str) {
-    app.state::<AppState>().panes.lock().unwrap().focused.remove(window);
+    app.state::<AppState>().panes.locked().focused.remove(window);
     let Some(front) = papers_tabs::front_of(app, window) else {
         return;
     };
@@ -429,7 +430,7 @@ pub fn drag(app: &AppHandle, window: &str, grip: Grip, dx: f64, dy: f64, done: b
     };
     let state = app.state::<AppState>();
     let start = {
-        let mut panes = state.panes.lock().unwrap();
+        let mut panes = state.panes.locked();
         let Some(area) = panes.areas.get(window).copied() else {
             return;
         };
@@ -449,14 +450,14 @@ pub fn drag(app: &AppHandle, window: &str, grip: Grip, dx: f64, dy: f64, done: b
         }
         keep(app, root, layout);
     } else {
-        state.saved.lock().unwrap().panes.insert(root, layout);
+        state.saved.locked().panes.insert(root, layout);
     }
     place(app, window);
 }
 
 pub fn set_focused(app: &AppHandle, window: &str, focused: bool) {
     let state = app.state::<AppState>();
-    let mut panes = state.panes.lock().unwrap();
+    let mut panes = state.panes.locked();
     if focused {
         panes.focused.insert(window.to_string());
     } else {
@@ -471,13 +472,13 @@ pub fn switched(app: &AppHandle, window: &str) {
 
 /// A page gone: whether it showed a card.
 pub fn page_closed(app: &AppHandle, page: &str) {
-    app.state::<AppState>().panes.lock().unwrap().covered.remove(page);
+    app.state::<AppState>().panes.locked().covered.remove(page);
 }
 
 /// A window gone: what was known of its pane goes.
 pub fn closed(app: &AppHandle, window: &str) {
     let state = app.state::<AppState>();
-    let mut panes = state.panes.lock().unwrap();
+    let mut panes = state.panes.locked();
     panes.areas.remove(window);
     panes.focused.remove(window);
     panes.placed.remove(window);

@@ -8,6 +8,7 @@ use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, EventTarget, Manager};
 
+use crate::Unpoisoned;
 use crate::{AppState, pane, windows};
 
 /// The review as the pane shows it.
@@ -23,7 +24,7 @@ pub struct ReviewView {
 pub fn read(app: &AppHandle, window: &str) -> Result<ReviewView, String> {
     let root = windows::root_of(app, window).ok_or("no project in this window")?;
     let state = app.state::<AppState>();
-    let projects = state.projects.lock().unwrap();
+    let projects = state.projects.locked();
     let project = projects.get(&root).ok_or("the project is not open")?;
     let path = project.review_path();
     Ok(ReviewView {
@@ -56,7 +57,7 @@ pub fn create(app: &AppHandle, window: &str) -> Result<(), String> {
     let root = windows::root_of(app, window).ok_or("no project in this window")?;
     {
         let state = app.state::<AppState>();
-        let projects = state.projects.lock().unwrap();
+        let projects = state.projects.locked();
         let project = projects.get(&root).ok_or("the project is not open")?;
         project.create_review().map_err(|e| e.to_string())?;
     }
@@ -70,7 +71,7 @@ pub fn choose(app: &AppHandle, window: &str, path: &Path) -> Result<(), String> 
     let root = windows::root_of(app, window).ok_or("no project in this window")?;
     {
         let state = app.state::<AppState>();
-        let mut projects = state.projects.lock().unwrap();
+        let mut projects = state.projects.locked();
         let project = projects.get_mut(&root).ok_or("the project is not open")?;
         project.set_review(path).map_err(|e| e.to_string())?;
     }
@@ -97,7 +98,7 @@ fn tell(app: &AppHandle, root: &Path, event: &str) {
 /// the panes, which read it again unless it is what they wrote.
 pub fn watch(app: &AppHandle, root: &Path) {
     let state = app.state::<AppState>();
-    let Some(path) = state.projects.lock().unwrap().get(root).map(|p| p.review_path()) else {
+    let Some(path) = state.projects.locked().get(root).map(|p| p.review_path()) else {
         return;
     };
     let Some(folder) = path.parent().map(Path::to_path_buf) else {
@@ -116,7 +117,7 @@ pub fn watch(app: &AppHandle, root: &Path) {
         .and_then(|mut w| w.watch(&folder, RecursiveMode::NonRecursive).map(|()| w))
         .map_err(|e| eprintln!("{}: not watched ({e})", folder.display()))
         .ok();
-    let mut watchers = state.watchers.lock().unwrap();
+    let mut watchers = state.watchers.locked();
     match watcher {
         Some(watcher) => {
             watchers.insert(root.to_path_buf(), watcher);
@@ -129,5 +130,5 @@ pub fn watch(app: &AppHandle, root: &Path) {
 
 /// The project of `root` closed: its review no longer watched.
 pub fn unwatch(app: &AppHandle, root: &Path) {
-    app.state::<AppState>().watchers.lock().unwrap().remove(root);
+    app.state::<AppState>().watchers.locked().remove(root);
 }

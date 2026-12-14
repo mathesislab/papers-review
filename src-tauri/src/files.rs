@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use tauri::{AppHandle, Emitter, EventTarget, Manager};
 
+use crate::Unpoisoned;
 use crate::{AppState, windows};
 
 /// The files watched for the pages, by page and path: how many times the page asked, and the watcher of its
@@ -37,7 +38,7 @@ pub fn write(app: &AppHandle, root: &Path, path: &Path, text: &str) -> Result<()
 pub fn watch(app: &AppHandle, page: &str, root: &Path, path: &Path) -> Result<(), String> {
     contained(app, root, path)?;
     let state = app.state::<AppState>();
-    let mut watched = state.file_watchers.lock().unwrap();
+    let mut watched = state.file_watchers.locked();
     let key = (page.to_string(), path.to_path_buf());
     if let Some((count, _)) = watched.get_mut(&key) {
         *count += 1;
@@ -69,7 +70,7 @@ pub fn watch(app: &AppHandle, page: &str, root: &Path, path: &Path) -> Result<()
 /// One watch of the file for the page `page` given up; the file is no longer watched when none is left.
 pub fn unwatch(app: &AppHandle, page: &str, path: &Path) {
     let state = app.state::<AppState>();
-    let mut watched = state.file_watchers.lock().unwrap();
+    let mut watched = state.file_watchers.locked();
     let key = (page.to_string(), path.to_path_buf());
     match watched.get_mut(&key) {
         Some((count, _)) if *count > 1 => *count -= 1,
@@ -92,7 +93,7 @@ pub fn unwatch_all(app: &AppHandle, page: &str) {
 /// Whether the project of `root` contains `path`.
 fn contained(app: &AppHandle, root: &Path, path: &Path) -> Result<(), String> {
     let state = app.state::<AppState>();
-    let projects = state.projects.lock().unwrap();
+    let projects = state.projects.locked();
     let project = projects.get(root).ok_or("the project is not open")?;
     if !project.contains(path) {
         return Err(format!("{}: not a file of the project", path.display()));

@@ -17,7 +17,7 @@ mod windows;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::sync::atomic::AtomicUsize;
 
 use papers_core::Found;
@@ -56,7 +56,7 @@ pub struct AppState {
 
 impl AppState {
     pub fn save(&self) {
-        self.saved.lock().unwrap().save(&self.data);
+        self.saved.locked().save(&self.data);
     }
 }
 
@@ -177,7 +177,7 @@ fn root_of(webview: &Webview) -> Result<PathBuf, String> {
 /// The settings, for the Settings window and the project pages.
 #[papers_guard::command]
 fn settings(state: State<'_, AppState>) -> Settings {
-    state.settings.lock().unwrap().clone()
+    state.settings.locked().clone()
 }
 
 /// The settings changed: kept, and every page told.
@@ -189,7 +189,7 @@ fn set_settings(app: AppHandle, settings: Settings) {
 /// The settings kept as `settings`, and every page told.
 pub fn apply_settings(app: &AppHandle, settings: Settings) {
     let state = app.state::<AppState>();
-    *state.settings.lock().unwrap() = settings.clone();
+    *state.settings.locked() = settings.clone();
     settings.save(&state.data);
     windows::settings_changed(app);
     let _ = app.emit("settings-changed", settings);
@@ -216,7 +216,7 @@ async fn new_review(app: AppHandle, pdf: PathBuf) -> Result<(), String> {
 
 #[papers_guard::command]
 fn recent(state: State<'_, AppState>) -> Vec<Recent> {
-    let recent = state.saved.lock().unwrap().recent.clone();
+    let recent = state.saved.locked().recent.clone();
     bar_items(&recent)
         .into_iter()
         .map(|item| Recent {
@@ -231,7 +231,7 @@ fn recent(state: State<'_, AppState>) -> Vec<Recent> {
 /// The projects of the project bar, in order.
 #[papers_guard::command]
 fn bar(state: State<'_, AppState>) -> Vec<BarItem> {
-    let bar = state.saved.lock().unwrap().bar.clone();
+    let bar = state.saved.locked().bar.clone();
     bar_items(&bar)
 }
 
@@ -255,7 +255,7 @@ fn open_in_new_window(app: AppHandle, root: PathBuf) -> Result<(), String> {
 #[papers_guard::command]
 fn project(webview: Webview, state: State<'_, AppState>) -> Result<ProjectView, String> {
     let root = root_of(&webview)?;
-    let projects = state.projects.lock().unwrap();
+    let projects = state.projects.locked();
     let project = projects.get(&root).ok_or("the project is not open")?;
     let manifest = &project.manifest;
     Ok(ProjectView {
@@ -279,7 +279,7 @@ fn project(webview: Webview, state: State<'_, AppState>) -> Result<ProjectView, 
 #[papers_guard::command]
 fn project_info(webview: Webview, state: State<'_, AppState>) -> Result<ProjectInfo, String> {
     let root = root_of(&webview)?;
-    let projects = state.projects.lock().unwrap();
+    let projects = state.projects.locked();
     let project = projects.get(&root).ok_or("the project is not open")?;
     let manifest = &project.manifest;
     Ok(ProjectInfo {
@@ -305,7 +305,7 @@ fn set_project_info(app: AppHandle, webview: Webview, state: State<'_, AppState>
     let root = root_of(&webview)?;
     let due = parse_due(info.due.as_deref())?;
     {
-        let mut projects = state.projects.lock().unwrap();
+        let mut projects = state.projects.locked();
         let project = projects.get_mut(&root).ok_or("the project is not open")?;
         set_info(project, info, due)?;
     }
@@ -354,7 +354,7 @@ fn create_project(
     let root = root_of(&webview)?;
     let due = parse_due(info.due.as_deref())?;
     {
-        let mut projects = state.projects.lock().unwrap();
+        let mut projects = state.projects.locked();
         let project = projects.get_mut(&root).ok_or("the project is not open")?;
         set_info(project, info, due)?;
         let file = match &existing {
@@ -391,7 +391,7 @@ fn add_files(
 ) -> Result<(), String> {
     let root = root_of(&webview)?;
     {
-        let mut projects = state.projects.lock().unwrap();
+        let mut projects = state.projects.locked();
         let project = projects.get_mut(&root).ok_or("the project is not open")?;
         if copy {
             project.copy_in(&paths, &folder.unwrap_or_else(|| root.clone()))
@@ -494,13 +494,13 @@ fn close_page(app: AppHandle, webview: Webview) {
 /// The page in view of a PDF, as last left (from 1).
 #[papers_guard::command]
 fn pdf_page(state: State<'_, AppState>, path: PathBuf) -> usize {
-    state.saved.lock().unwrap().pages.get(&path).copied().unwrap_or(1)
+    state.saved.locked().pages.get(&path).copied().unwrap_or(1)
 }
 
 /// The page in view of a PDF, kept.
 #[papers_guard::command]
 fn set_pdf_page(state: State<'_, AppState>, path: PathBuf, page: usize) {
-    let changed = state.saved.lock().unwrap().pages.insert(path, page) != Some(page);
+    let changed = state.saved.locked().pages.insert(path, page) != Some(page);
     if changed {
         state.save();
     }
@@ -737,6 +737,18 @@ pub fn context() -> tauri::Context {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// A lock taken whether or not a panic poisoned it: a panic under one (logged and told, papers-guard) ends what it
+/// was doing, not every later use of what it guards.
+pub(crate) trait Unpoisoned<T> {
+    fn locked(&self) -> MutexGuard<'_, T>;
+}
+
+impl<T> Unpoisoned<T> for Mutex<T> {
+    fn locked(&self) -> MutexGuard<'_, T> {
+        self.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
 /// The log of the panics: the system's place for the app's logs (where Console finds them on macOS).
 fn panic_log() -> std::path::PathBuf {
     let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
@@ -908,6 +920,17 @@ mod guarded {
         for entry in std::fs::read_dir(root.join("src")).unwrap().flatten() {
             let text = std::fs::read_to_string(entry.path()).unwrap_or_default();
             assert!(!text.contains(&unguarded), "{}: a command not guarded: #[papers_guard::command]", entry.path().display());
+        }
+    }
+
+    /// Every lock is taken poisoned or not (`Unpoisoned::locked`): one panic under it does not end its later uses.
+    #[test]
+    fn every_lock_is_taken_poisoned_or_not() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let unwrapped = [".lock()", ".unwrap()"].concat();
+        for entry in std::fs::read_dir(root.join("src")).unwrap().flatten() {
+            let text = std::fs::read_to_string(entry.path()).unwrap_or_default();
+            assert!(!text.contains(&unwrapped), "{}: a lock unwrapped: .locked()", entry.path().display());
         }
     }
 }

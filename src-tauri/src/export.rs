@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use tauri::{AppHandle, Manager, Webview, WebviewUrl, WebviewWindowBuilder};
 
+use crate::Unpoisoned;
 use crate::{AppState, windows};
 
 /// The folder of a project the exports are written to.
@@ -60,7 +61,7 @@ pub async fn pdf(app: &AppHandle, root: &Path, name: &str, html: String) -> Resu
     let (done, wait) = channel();
     // printed to a hidden file beside the target, renamed when it is done: the files panel never lists a half
     let part = path.with_file_name(format!(".{}.part", path.file_name().unwrap_or_default().to_string_lossy()));
-    state.exports.lock().unwrap().insert(label.clone(), Pending { html, path: part.clone(), done });
+    state.exports.locked().insert(label.clone(), Pending { html, path: part.clone(), done });
     let window = WebviewWindowBuilder::new(app, &label, WebviewUrl::App("export".into()))
         .title("Export")
         .inner_size(PAPER.0, PAPER.1)
@@ -77,7 +78,7 @@ pub async fn pdf(app: &AppHandle, root: &Path, name: &str, html: String) -> Resu
         .and_then(|r| r),
         Err(e) => Err(e),
     };
-    state.exports.lock().unwrap().remove(&label);
+    state.exports.locked().remove(&label);
     if let Some(window) = app.get_webview_window(&label) {
         let _ = window.destroy();
     }
@@ -93,7 +94,7 @@ pub async fn pdf(app: &AppHandle, root: &Path, name: &str, html: String) -> Resu
 /// The HTML for the page of the hidden window `label` to render.
 pub fn html(app: &AppHandle, label: &str) -> Result<String, String> {
     let state = app.state::<AppState>();
-    let exports = state.exports.lock().unwrap();
+    let exports = state.exports.locked();
     exports.get(label).map(|p| p.html.clone()).ok_or_else(|| format!("{label}: nothing to export"))
 }
 
@@ -103,7 +104,7 @@ pub fn rendered(webview: &Webview) -> Result<(), String> {
     let label = webview.window().label().to_string();
     let (path, done) = {
         let state = app.state::<AppState>();
-        let exports = state.exports.lock().unwrap();
+        let exports = state.exports.locked();
         let pending = exports.get(&label).ok_or_else(|| format!("{label}: nothing to export"))?;
         (pending.path.clone(), pending.done.clone())
     };
