@@ -3,6 +3,7 @@
 //! folder is made in the reviews folder of the Settings, with the PDF copied in. The title, the journal and the
 //! manuscript ID read go to the new project's card. What cannot be read, or fetched, is left empty.
 
+use papers_guard::isolated;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -47,13 +48,18 @@ fn read_with(path: &Path, fetcher: Option<&Fetcher>) -> Manuscript {
     let Ok(pdf) = Pdf::open(&path.to_string_lossy()) else {
         return Manuscript::default();
     };
-    let (doi, record) = match find_doi(&pdf, fetcher) {
+    // each of what is read that fails (a panic) left empty, as what cannot be read is, the others kept
+    let field = |name: &str| format!("the {name} of {}", path.display());
+    let (doi, record) = match isolated(field("DOI"), || find_doi(&pdf, fetcher)).flatten() {
         Some((doi, record)) => (Some(doi), record),
         None => (None, None),
     };
-    let id = doi.as_deref().and_then(id_of_doi).or_else(|| id_in(&pdf.page_text(0)));
-    let (title, journal) = record.as_ref().map(|r| (title_of(r), journal_of(r, id.as_deref()))).unwrap_or_default();
-    let title = title.or_else(|| info_title(&pdf));
+    let id = isolated(field("id"), || doi.as_deref().and_then(id_of_doi).or_else(|| id_in(&pdf.page_text(0)))).flatten();
+    let (title, journal) = record
+        .as_ref()
+        .and_then(|r| isolated(field("title and journal"), || (title_of(r), journal_of(r, id.as_deref()))))
+        .unwrap_or_default();
+    let title = title.or_else(|| isolated(field("title"), || info_title(&pdf)).flatten());
     Manuscript { doi, title, journal, id }
 }
 
@@ -68,10 +74,14 @@ fn find_doi(pdf: &Pdf, fetcher: Option<&Fetcher>) -> Option<(String, Option<Valu
     let dois = parse_dois(&head, &pdf.tail()).unwrap_or_default();
     let fetcher = fetcher?;
     for doi in dois.into_iter().take(CANDIDATES) {
-        match fetcher.fetch_doi_metadata(&doi) {
-            Ok(record) if title_of(&record).is_some_and(|t| title_in_text(&t, &head)) => return Some((doi, Some(record))),
+        // a DOI whose record fails (a panic) passed over for the next
+        let record = isolated(format!("the record of {doi}"), || {
+            fetcher.fetch_doi_metadata(&doi).map(|r| title_of(&r).is_some_and(|t| title_in_text(&t, &head)).then_some(r))
+        });
+        match record {
+            Some(Ok(Some(record))) => return Some((doi, Some(record))),
             // no network: the other DOIs would fail the same
-            Err(e) if e.kind == ErrorKind::Network => return None,
+            Some(Err(e)) if e.kind == ErrorKind::Network => return None,
             _ => {}
         }
     }

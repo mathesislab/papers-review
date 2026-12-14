@@ -100,7 +100,9 @@ fn children(folder: &Path, count: &mut usize) -> Vec<Node> {
     *count += nodes.len();
     for node in &mut nodes {
         if node.kind == Kind::Folder && *count < MOST {
-            node.children = children(&node.path, count);
+            // a folder whose reading fails (a panic) shown empty, the others kept
+            let what = format!("the files of {}", node.path.display());
+            node.children = papers_guard::isolated(what, || children(&node.path, count)).unwrap_or_default();
         }
     }
     nodes

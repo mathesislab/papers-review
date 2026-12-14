@@ -29,7 +29,11 @@ pub struct Refs {
 
 impl Refs {
     fn new(app: &AppHandle, root: &Path, sources: Vec<PathBuf>) -> Refs {
-        let library = Library::load(&sources).map(Arc::new).map_err(|e| e.to_string());
+        // a panic reading the .bib files: the references said not read, as an error is, and the files watched
+        let library = papers_guard::isolated(format!("the references of {}", root.display()), || {
+            Library::load(&sources).map(Arc::new).map_err(|e| e.to_string())
+        })
+        .unwrap_or_else(|| Err("the references could not be read (an internal error)".to_string()));
         let watches = sources
             .iter()
             .filter_map(|bib| {
@@ -57,7 +61,8 @@ pub fn search(library: &Library, query: &str, limit: usize) -> Found {
     let ids = library.matching("", Matching::WordStart);
     Found {
         total: ids.len(),
-        hits: ids.iter().take(limit).filter_map(|id| library.hit(id)).collect(),
+        // an entry whose hit fails (a panic) left out, the others kept
+        hits: ids.iter().take(limit).filter_map(|id| papers_guard::isolated(format!("the reference {id}"), || library.hit(id)).flatten()).collect(),
         ..Found::default()
     }
 }

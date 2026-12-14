@@ -371,11 +371,15 @@ impl Project {
         let mut found = Vec::new();
         files::of_kind(&self.files(), kind, &mut found);
         for node in self.linked() {
-            if node.kind == files::Kind::Folder {
-                files::of_kind(&files::tree(&node.path), kind, &mut found);
-            } else {
-                files::of_kind(&[node], kind, &mut found);
-            }
+            // a linked folder whose reading fails (a panic) left out, the others kept
+            let what = format!("the files of {}", node.path.display());
+            papers_guard::isolated(what, || {
+                if node.kind == files::Kind::Folder {
+                    files::of_kind(&files::tree(&node.path), kind, &mut found);
+                } else {
+                    files::of_kind(&[node], kind, &mut found);
+                }
+            });
         }
         found
     }

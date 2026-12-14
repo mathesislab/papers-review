@@ -140,8 +140,9 @@ pub struct BarItem {
 pub fn bar_items(roots: &[PathBuf]) -> Vec<BarItem> {
     roots
         .iter()
-        .map(|root| match Project::open(root) {
-            Ok(project) => BarItem {
+        // a project whose reading fails (a panic) shown as one not found, the others kept
+        .map(|root| match papers_guard::isolated(format!("the project bar: {}", root.display()), || Project::open(root)) {
+            Some(Ok(project)) => BarItem {
                 name: project.name(),
                 short: project.manifest.short.clone(),
                 colour: project.manifest.colour.unwrap_or(Colour::None),
@@ -149,7 +150,7 @@ pub fn bar_items(roots: &[PathBuf]) -> Vec<BarItem> {
                 root: root.clone(),
                 missing: false,
             },
-            Err(_) => BarItem {
+            _ => BarItem {
                 name: root
                     .file_name()
                     .map(|n| n.to_string_lossy().into_owned())
