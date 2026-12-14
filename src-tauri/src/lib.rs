@@ -736,13 +736,32 @@ pub fn context() -> tauri::Context {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// The log of the panics: the system's place for the app's logs (where Console finds them on macOS).
+fn panic_log() -> std::path::PathBuf {
+    let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    let logs = if cfg!(target_os = "macos") {
+        home.join("Library/Logs")
+    } else {
+        std::env::var_os("XDG_STATE_HOME").map(std::path::PathBuf::from).unwrap_or_else(|| home.join(".local/state"))
+    };
+    logs.join("papers-review").join("panics.log")
+}
+
 pub fn run() {
+    // first: a panic of any thread from now on logged (and told to the windows once there are some)
+    papers_guard::install(panic_log());
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_pdfkit::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
+            // a panic told to the windows, whose page in view says it (+layout.svelte), with where it is logged
+            let handle = app.handle().clone();
+            papers_guard::tell_with(move |what| {
+                let logged = papers_guard::log().map(|l| format!(". Logged in {}", l.display())).unwrap_or_default();
+                let _ = tauri::Emitter::emit(&handle, "internal-error", format!("{what}{logged}"));
+            });
             let data = app.path().app_data_dir()?;
             app.manage(AppState {
                 projects: Mutex::new(HashMap::new()),

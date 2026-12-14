@@ -2886,6 +2886,7 @@ dependencies = [
  "objc2-foundation",
  "objc2-web-kit",
  "papers-core",
+ "papers-guard",
  "papers-review-core",
  "papers-rs",
  "papers-tabs",
