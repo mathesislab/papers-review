@@ -97,7 +97,7 @@ fn info_title(pdf: &Pdf) -> Option<String> {
 }
 
 /// The title of a Crossref record, without markup.
-fn title_of(record: &Value) -> Option<String> {
+pub(crate) fn title_of(record: &Value) -> Option<String> {
     let title = first(record, "title")?;
     let mut plain = String::new();
     let mut tag = false;
@@ -128,7 +128,7 @@ fn first(record: &Value, key: &str) -> Option<String> {
 }
 
 /// The manuscript ID in a Copernicus DOI: its suffix, `10.5194/<journal>-<year>-<number>`.
-fn id_of_doi(doi: &str) -> Option<String> {
+pub(crate) fn id_of_doi(doi: &str) -> Option<String> {
     let doi = doi.trim().to_lowercase();
     let suffix = doi.strip_prefix("10.5194/")?;
     id_in(suffix).filter(|id| id == suffix)
@@ -136,7 +136,7 @@ fn id_of_doi(doi: &str) -> Option<String> {
 
 /// The first Copernicus-style manuscript ID in a text, in lower case: `<journal>-<year>-<number>`, as
 /// `\b[a-z]{2,12}-\d{4}-\d{1,6}\b` finds it.
-fn id_in(text: &str) -> Option<String> {
+pub(crate) fn id_in(text: &str) -> Option<String> {
     let digits = |s: &str, n: std::ops::RangeInclusive<usize>| n.contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit());
     text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-')).find_map(|run| {
         let parts: Vec<&str> = run.split('-').collect();
@@ -153,10 +153,11 @@ pub fn is_pdf(path: &Path) -> bool {
 }
 
 /// The name of the review's folder: the ID, else the stem of the PDF's name, with what a name cannot hold replaced.
-fn folder_name(id: Option<&str>, pdf: &Path) -> String {
+pub(crate) fn folder_name(id: Option<&str>, pdf: &Path) -> String {
     let stem = pdf.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     let name: String = id.map(str::to_string).unwrap_or(stem).replace(['/', ':'], "-");
-    let name = name.trim().trim_start_matches('.');
+    // neither hidden nor with spaces round it, whatever the dots and spaces it starts with
+    let name = name.trim_start_matches(|c: char| c == '.' || c.is_whitespace()).trim_end();
     if name.is_empty() { "review".to_string() } else { name.to_string() }
 }
 
@@ -336,6 +337,7 @@ mod tests {
         assert_eq!(folder_name(None, pdf), "Smith et al. 2026");
         assert_eq!(folder_name(None, Path::new("/x/a:b.pdf")), "a-b");
         assert_eq!(folder_name(None, Path::new("/x/..pdf")), "review");
+        assert_eq!(folder_name(None, Path::new("/x/. . a .pdf")), "a");
     }
 
     #[test]
