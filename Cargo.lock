@@ -2860,6 +2860,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "papers-guard"
+version = "0.1.0"
+source = "git+https://github.com/mathesislab/papers-write?tag=v0.8.1#5c586b7a21fba3b5aa8c0f74b4225d4b245650ec"
+dependencies = [
+ "papers-guard-macros",
+]
+
+[[package]]
+name = "papers-guard-macros"
+version = "0.1.0"
+source = "git+https://github.com/mathesislab/papers-write?tag=v0.8.1#5c586b7a21fba3b5aa8c0f74b4225d4b245650ec"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "papers-review"
 version = "0.6.5"
 dependencies = [
@@ -2914,12 +2932,14 @@ dependencies = [
 [[package]]
 name = "papers-tabs"
 version = "0.1.0"
-source = "git+https://github.com/mathesislab/papers-write?tag=v0.7.0#2823d0b21ff6063978fb8972515de8f034f4d7c1"
+source = "git+https://github.com/mathesislab/papers-write?tag=v0.8.1#5c586b7a21fba3b5aa8c0f74b4225d4b245650ec"
 dependencies = [
  "objc2",
  "objc2-app-kit",
+ "papers-guard",
  "serde",
  "tauri",
+ "webkit2gtk",
 ]
 
 [[package]]

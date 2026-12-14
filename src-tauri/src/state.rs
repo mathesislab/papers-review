@@ -156,10 +156,10 @@ impl Saved {
     /// What `dir` kept before the tabs were pages, turned into what it keeps now.
     fn migrate(&mut self) {
         if self.windows.is_empty() {
-            self.windows = self.open.drain(..).map(|root| SavedWindow { projects: vec![root] }).collect();
+            self.windows = self.open.drain(..).map(|root| SavedWindow { projects: vec![root], ..SavedWindow::default() }).collect();
         }
         for (root, old) in self.layouts.drain() {
-            self.tabs.entry(root.clone()).or_insert(Layout { files: old.tabs, front: old.front });
+            self.tabs.entry(root.clone()).or_insert(Layout { files: old.tabs, front: old.front, ..Layout::default() });
             let sidebar = Sidebar { shown: old.files.unwrap_or(true), width: old.files_width.unwrap_or(240.0), tab: None };
             self.sidebars.sidebars.entry(root).or_insert(sidebar);
             for (pdf, page) in old.pages {
@@ -221,10 +221,10 @@ mod tests {
         )
         .unwrap();
         saved.migrate();
-        let window = |p: &str| SavedWindow { projects: vec![PathBuf::from(p)] };
+        let window = |p: &str| SavedWindow { projects: vec![PathBuf::from(p)], ..SavedWindow::default() };
         assert_eq!(saved.windows, [window("/a"), window("/b")]);
         let a = Path::new("/a");
-        assert_eq!(saved.tabs[a], Layout { files: vec!["/a/x.pdf".into()], front: Some("/a/x.pdf".into()) });
+        assert_eq!(saved.tabs[a], Layout { files: vec!["/a/x.pdf".into()], front: Some("/a/x.pdf".into()), ..Layout::default() });
         assert_eq!(saved.sidebars.sidebars[a], Sidebar { shown: false, width: 300.0, tab: None });
         assert_eq!(saved.pages[Path::new("/a/x.pdf")], 4);
         let text = serde_json::to_string(&saved).unwrap();

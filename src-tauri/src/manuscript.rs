@@ -223,7 +223,7 @@ pub fn start(app: &AppHandle, pdf: &Path) -> Result<(), String> {
             }
         }
     }
-    let layout = Layout { files: vec![copy.clone()], front: Some(copy) };
+    let layout = Layout { files: vec![copy.clone()], front: Some(copy), ..Layout::default() };
     state.saved.lock().unwrap().tabs.insert(root.clone(), layout);
     windows::open_project(app, &root).inspect_err(|_| {
         state.saved.lock().unwrap().tabs.remove(&root);
