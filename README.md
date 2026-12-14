@@ -1,5 +1,7 @@
 # papers-review
 
+> **Moved.** Papers Review is now built and released from [mathesislab/papers-write](https://github.com/mathesislab/papers-write/tree/main/apps/review). This repository is archived.
+
 A desktop app to review and edit papers: a project folder with the
 manuscript, its versions and the material that comes with it, the PDF shown
 as Preview shows it, and a review in Markdown that floats over it when
