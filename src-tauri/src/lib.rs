@@ -174,13 +174,13 @@ fn root_of(webview: &Webview) -> Result<PathBuf, String> {
 }
 
 /// The settings, for the Settings window and the project pages.
-#[tauri::command]
+#[papers_guard::command]
 fn settings(state: State<'_, AppState>) -> Settings {
     state.settings.lock().unwrap().clone()
 }
 
 /// The settings changed: kept, and every page told.
-#[tauri::command]
+#[papers_guard::command]
 fn set_settings(app: AppHandle, settings: Settings) {
     apply_settings(&app, settings);
 }
@@ -194,26 +194,26 @@ pub fn apply_settings(app: &AppHandle, settings: Settings) {
     let _ = app.emit("settings-changed", settings);
 }
 
-#[tauri::command]
+#[papers_guard::command]
 fn open_project(app: AppHandle, path: PathBuf) -> Result<(), String> {
     windows::open_project(&app, &path)
 }
 
-#[tauri::command]
+#[papers_guard::command]
 fn choose_project(app: AppHandle) {
     menu::choose_project(&app, false);
 }
 
 /// A review started from the manuscript `pdf`: its folder, the project open with the title, journal and
 /// manuscript ID read from the PDF. Returns when the project is open.
-#[tauri::command]
+#[papers_guard::command]
 async fn new_review(app: AppHandle, pdf: PathBuf) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || manuscript::start(&app, &pdf))
         .await
         .map_err(|e| e.to_string())?
 }
 
-#[tauri::command]
+#[papers_guard::command]
 fn recent(state: State<'_, AppState>) -> Vec<Recent> {
     let recent = state.saved.lock().unwrap().recent.clone();
     bar_items(&recent)
@@ -228,7 +228,7 @@ fn recent(state: State<'_, AppState>) -> Vec<Recent> {
 }
 
 /// The projects of the project bar, in order.
-#[tauri::command]
+#[papers_guard::command]
 fn bar(state: State<'_, AppState>) -> Vec<BarItem> {
     let bar = state.saved.lock().unwrap().bar.clone();
     bar_items(&bar)
@@ -236,22 +236,22 @@ fn bar(state: State<'_, AppState>) -> Vec<BarItem> {
 
 /// The window of the calling page switched to the project of `root` (its tabs as left), or the window that shows
 /// it brought forward.
-#[tauri::command]
+#[papers_guard::command]
 fn switch_project(app: AppHandle, webview: Webview, root: PathBuf) -> Result<(), String> {
     windows::switch(&app, webview.window().label(), &root)
 }
 
-#[tauri::command]
+#[papers_guard::command]
 fn remove_from_bar(app: AppHandle, root: PathBuf) {
     windows::remove_from_bar(&app, &root);
 }
 
-#[tauri::command]
+#[papers_guard::command]
 fn open_in_new_window(app: AppHandle, root: PathBuf) -> Result<(), String> {
     windows::open_in_new_window(&app, &root)
 }
 
-#[tauri::command]
+#[papers_guard::command]
 fn project(webview: Webview, state: State<'_, AppState>) -> Result<ProjectView, String> {
     let root = root_of(&webview)?;
     let projects = state.projects.lock().unwrap();
@@ -275,7 +275,7 @@ fn project(webview: Webview, state: State<'_, AppState>) -> Result<ProjectView, 
 }
 
 /// The project as the page of its settings shows it.
-#[tauri::command]
+#[papers_guard::command]
 fn project_info(webview: Webview, state: State<'_, AppState>) -> Result<ProjectInfo, String> {
     let root = root_of(&webview)?;
     let projects = state.projects.lock().unwrap();
@@ -299,7 +299,7 @@ fn project_info(webview: Webview, state: State<'_, AppState>) -> Result<ProjectI
 
 /// The title, short name, journal, manuscript, heading and due date of the project, for all its windows, written
 /// in its `review.toml`.
-#[tauri::command]
+#[papers_guard::command]
 fn set_project_info(app: AppHandle, webview: Webview, state: State<'_, AppState>, info: InfoEdit) -> Result<(), String> {
     let root = root_of(&webview)?;
     let due = parse_due(info.due.as_deref())?;
@@ -341,7 +341,7 @@ fn set_info(project: &mut Project, info: InfoEdit, due: Option<Datetime>) -> Res
 /// The new project defined, from the card that asks for it: the fields as in `set_project_info`, then
 /// `review.toml` written and the review file made (`review`, its name in the folder) or chosen (`existing`,
 /// a Markdown file of the folder; `review` is then unused). Nothing is written if it fails.
-#[tauri::command]
+#[papers_guard::command]
 fn create_project(
     app: AppHandle,
     webview: Webview,
@@ -367,7 +367,7 @@ fn create_project(
 }
 
 /// Cancel on the card of a new project: the project is closed, as a window or in the bar, and leaves nothing.
-#[tauri::command]
+#[papers_guard::command]
 fn cancel_project(app: AppHandle, webview: Webview) -> Result<(), String> {
     let root = root_of(&webview)?;
     if !windows::is_new(&app, &root) {
@@ -379,7 +379,7 @@ fn cancel_project(app: AppHandle, webview: Webview) -> Result<(), String> {
 
 /// Files from elsewhere added to the project: linked, or copied into `folder` (the project's folder
 /// without).
-#[tauri::command]
+#[papers_guard::command]
 fn add_files(
     app: AppHandle,
     webview: Webview,
@@ -404,7 +404,7 @@ fn add_files(
 }
 
 /// A file linked from elsewhere no longer linked; the file itself stays where it is.
-#[tauri::command]
+#[papers_guard::command]
 fn unlink(app: AppHandle, webview: Webview, state: State<'_, AppState>, path: PathBuf) -> Result<(), String> {
     let root = root_of(&webview)?;
     state
@@ -421,7 +421,7 @@ fn unlink(app: AppHandle, webview: Webview, state: State<'_, AppState>, path: Pa
 }
 
 /// An empty file `name` in `folder` of the project: its path.
-#[tauri::command]
+#[papers_guard::command]
 fn new_file(
     app: AppHandle,
     webview: Webview,
@@ -443,61 +443,61 @@ fn new_file(
 }
 
 /// The text of a file of the project.
-#[tauri::command]
+#[papers_guard::command]
 fn read_file(app: AppHandle, webview: Webview, path: PathBuf) -> Result<String, String> {
     files::read(&app, &root_of(&webview)?, &path)
 }
 
 /// A file of the project written, atomically.
-#[tauri::command]
+#[papers_guard::command]
 fn write_file(app: AppHandle, webview: Webview, path: PathBuf, text: String) -> Result<(), String> {
     files::write(&app, &root_of(&webview)?, &path, &text)
 }
 
 /// The file of the page, edited: a change made to it elsewhere comes to the page as `file-changed`.
-#[tauri::command]
+#[papers_guard::command]
 fn watch_file(app: AppHandle, webview: Webview, path: PathBuf) -> Result<(), String> {
     files::watch(&app, webview.label(), &root_of(&webview)?, &path)
 }
 
 /// The file of the page no longer edited.
-#[tauri::command]
+#[papers_guard::command]
 fn unwatch_file(app: AppHandle, webview: Webview, path: PathBuf) {
     files::unwatch(&app, webview.label(), &path);
 }
 
 /// The file the page shows; none: the project's files alone.
-#[tauri::command]
+#[papers_guard::command]
 fn page_file(app: AppHandle, webview: Webview) -> Option<PathBuf> {
     windows::page(&app, webview.label())?.path
 }
 
 /// A file of the project opened from the page's files: its tab, or the page itself when it shows none.
-#[tauri::command]
+#[papers_guard::command]
 fn open_file(app: AppHandle, webview: Webview, path: PathBuf) -> Result<(), String> {
     windows::open_file(&app, &root_of(&webview)?, &path, Some(webview.label()))
 }
 
 /// The page shows another file from now on (a paper from outside the project, copied into it).
-#[tauri::command]
+#[papers_guard::command]
 fn page_shows(app: AppHandle, webview: Webview, path: PathBuf) {
     windows::shows(&app, webview.label(), Some(&path));
 }
 
 /// The page's text written (`closing`): its tab closes.
-#[tauri::command]
+#[papers_guard::command]
 fn close_page(app: AppHandle, webview: Webview) {
     windows::finish_closing(&app, webview.label());
 }
 
 /// The page in view of a PDF, as last left (from 1).
-#[tauri::command]
+#[papers_guard::command]
 fn pdf_page(state: State<'_, AppState>, path: PathBuf) -> usize {
     state.saved.lock().unwrap().pages.get(&path).copied().unwrap_or(1)
 }
 
 /// The page in view of a PDF, kept.
-#[tauri::command]
+#[papers_guard::command]
 fn set_pdf_page(state: State<'_, AppState>, path: PathBuf, page: usize) {
     let changed = state.saved.lock().unwrap().pages.insert(path, page) != Some(page);
     if changed {
@@ -506,7 +506,7 @@ fn set_pdf_page(state: State<'_, AppState>, path: PathBuf, page: usize) {
 }
 
 /// The colour of the project, for all its windows, written in its `review.toml`.
-#[tauri::command]
+#[papers_guard::command]
 fn set_colour(app: AppHandle, webview: Webview, state: State<'_, AppState>, colour: Colour) -> Result<(), String> {
     let root = root_of(&webview)?;
     state
@@ -523,91 +523,91 @@ fn set_colour(app: AppHandle, webview: Webview, state: State<'_, AppState>, colo
 }
 
 /// The viewer of a project's page moved or changed size: the pane follows, if the page is in front.
-#[tauri::command]
+#[papers_guard::command]
 fn pane_area(app: AppHandle, webview: Webview, area: pane::Area) {
     pane::set_area(&app, webview.label(), area);
 }
 
 /// The pane's hide button.
-#[tauri::command]
+#[papers_guard::command]
 fn pane_hide(app: AppHandle, webview: Webview) {
     pane::hide(&app, webview.window().label());
 }
 
 /// The menu of the pane's header: the pane to `dock`.
-#[tauri::command]
+#[papers_guard::command]
 fn pane_dock(app: AppHandle, webview: Webview, dock: state::Dock) {
     pane::dock(&app, webview.window().label(), dock);
 }
 
 /// The pane's collapse button: `collapsed` to its header bar, or expanded.
-#[tauri::command]
+#[papers_guard::command]
 fn pane_collapse(app: AppHandle, webview: Webview, collapsed: bool) {
     pane::collapse(&app, webview.window().label(), collapsed);
 }
 
 /// The pane shown and expanded in this window, with the keys (the page's References…).
-#[tauri::command]
+#[papers_guard::command]
 fn pane_show(app: AppHandle, webview: Webview) {
     pane::show(&app, webview.window().label());
 }
 
 /// The page's button for the pane: hidden when shown, else shown (⌘J).
-#[tauri::command]
+#[papers_guard::command]
 fn pane_toggle(app: AppHandle, webview: Webview) {
     pane::toggle(&app, webview.window().label());
 }
 
 /// Whether the pane is shown and expanded, for the page's button.
-#[tauri::command]
+#[papers_guard::command]
 fn pane_shown(app: AppHandle, webview: Webview) -> bool {
     pane::shown(&app, webview.window().label())
 }
 
 /// Escape in the pane: the keys back to the PDF, the pane left as it is.
-#[tauri::command]
+#[papers_guard::command]
 fn pane_release(app: AppHandle, webview: Webview) {
     pane::release(&app, webview.window().label());
 }
 
 /// ⌘Y and ⌘U: a quote of the PDF into the review, at the pane's cursor.
-#[tauri::command]
+#[papers_guard::command]
 fn quote(app: AppHandle, webview: Webview, text: String) {
     pane::insert(&app, webview.window().label(), &text);
 }
 
 /// A card of the page shown or gone: the pane, above the page, hides meanwhile.
-#[tauri::command]
+#[papers_guard::command]
 fn page_covered(app: AppHandle, webview: Webview, covered: bool) {
     pane::set_covered(&app, webview.label(), covered);
 }
 
 /// The pane's header, an edge or a corner dragged by `dx`, `dy` (points) since the drag began; `done` when let go.
-#[tauri::command]
+#[papers_guard::command]
 fn pane_drag(app: AppHandle, webview: Webview, grip: pane::Grip, dx: f64, dy: f64, done: bool) {
     pane::drag(&app, webview.window().label(), grip, dx, dy, done);
 }
 
 /// The review of the project, for its pane.
-#[tauri::command]
+#[papers_guard::command]
 fn review(app: AppHandle, webview: Webview) -> Result<review::ReviewView, String> {
     review::read(&app, webview.window().label())
 }
 
 /// The review as typed, written to the file the pane read, if it is there.
-#[tauri::command]
+#[papers_guard::command]
 fn save_review(path: PathBuf, text: String) -> Result<(), String> {
     review::write(&path, &text)
 }
 
 /// The review file, empty, where the project says it is: the pane's button when it is not there.
-#[tauri::command]
+#[papers_guard::command]
 fn create_review(app: AppHandle, webview: Webview) -> Result<(), String> {
     review::create(&app, webview.window().label())
 }
 
 /// A Markdown file of the project as its review, shown in the pane.
-#[tauri::command]
+#[papers_guard::command]
 fn set_review(app: AppHandle, webview: Webview, path: PathBuf) -> Result<(), String> {
     let window = webview.window().label().to_string();
     review::choose(&app, &window, &path)?;
@@ -616,39 +616,39 @@ fn set_review(app: AppHandle, webview: Webview, path: PathBuf) -> Result<(), Str
 }
 
 /// Where the pane is, for its page as it loads.
-#[tauri::command]
+#[papers_guard::command]
 fn pane_placement(app: AppHandle, webview: Webview) -> Option<pane::Placed> {
     pane::placement(&app, webview.window().label())
 }
 
 /// The pane took the keys, or gave them up.
-#[tauri::command]
+#[papers_guard::command]
 fn pane_focus(app: AppHandle, webview: Webview, focused: bool) {
     pane::set_focused(&app, webview.window().label(), focused);
 }
 
 /// The review as a PDF in the project's `export/` folder, `name` the stem of the file; `html` is the
 /// document. The path written.
-#[tauri::command]
+#[papers_guard::command]
 async fn export_pdf(app: AppHandle, webview: Webview, name: String, html: String) -> Result<PathBuf, String> {
     let root = root_of(&webview)?;
     export::pdf(&app, &root, &name, html).await
 }
 
 /// The HTML of the export for the page of its hidden window.
-#[tauri::command]
+#[papers_guard::command]
 fn export_html(app: AppHandle, webview: Webview) -> Result<String, String> {
     export::html(&app, webview.window().label())
 }
 
 /// The page of the hidden window rendered the HTML: its web view is printed to the PDF.
-#[tauri::command]
+#[papers_guard::command]
 fn export_rendered(webview: Webview) -> Result<(), String> {
     export::rendered(&webview)
 }
 
 /// The review as text in the project's `export/` folder and on the pasteboard. The path written.
-#[tauri::command]
+#[papers_guard::command]
 fn export_text(app: AppHandle, webview: Webview, name: String, text: String) -> Result<PathBuf, String> {
     let root = root_of(&webview)?;
     export::text(&app, &root, &name, &text)
@@ -656,7 +656,7 @@ fn export_text(app: AppHandle, webview: Webview, name: String, text: String) -> 
 
 /// The references of the project (its `.bib` files and its papers library) that match `query`: the first
 /// `limit` of them, with the words that matched marked.
-#[tauri::command]
+#[papers_guard::command]
 async fn references(app: AppHandle, webview: Webview, query: String, limit: usize) -> Result<Found, String> {
     let root = root_of(&webview)?;
     let library = refs::library(&app, &root)?;
@@ -664,7 +664,7 @@ async fn references(app: AppHandle, webview: Webview, query: String, limit: usiz
 }
 
 /// The references closest to a reference as it is written (one selected in the PDF), the best first.
-#[tauri::command]
+#[papers_guard::command]
 async fn closest_references(app: AppHandle, webview: Webview, text: String, limit: usize) -> Result<Found, String> {
     let root = root_of(&webview)?;
     Ok(refs::library(&app, &root)?.closest(&text, limit))
@@ -672,27 +672,27 @@ async fn closest_references(app: AppHandle, webview: Webview, text: String, limi
 
 /// What the project's `.bib` files have that could not be read and was left out (a field of an entry, or an entry),
 /// one line each.
-#[tauri::command]
+#[papers_guard::command]
 async fn references_left_out(app: AppHandle, webview: Webview) -> Result<Vec<String>, String> {
     let root = root_of(&webview)?;
     Ok(refs::library(&app, &root)?.dropped().iter().map(|d| d.to_string()).collect())
 }
 
 /// The `.bib` files the references of the project are read from.
-#[tauri::command]
+#[papers_guard::command]
 async fn reference_sources(app: AppHandle, webview: Webview) -> Result<Vec<PathBuf>, String> {
     let root = root_of(&webview)?;
     Ok(refs::sources_of(&app, &root))
 }
 
 /// The PDF of a reference opened in a tab of the project of the calling pane.
-#[tauri::command]
+#[papers_guard::command]
 fn open_reference_pdf(app: AppHandle, webview: Webview, path: PathBuf) -> Result<(), String> {
     refs::open_pdf(&app, &root_of(&webview)?, &path)
 }
 
 /// A file or folder of the project (not a linked one) moved to the Trash.
-#[tauri::command]
+#[papers_guard::command]
 fn trash(app: AppHandle, webview: Webview, path: PathBuf) -> Result<(), String> {
     let root = root_of(&webview)?;
     let path = path.canonicalize().map_err(|e| format!("{}: {e}", path.display()))?;
@@ -706,25 +706,25 @@ fn trash(app: AppHandle, webview: Webview, path: PathBuf) -> Result<(), String> 
 }
 
 /// Look for an update now.
-#[tauri::command]
+#[papers_guard::command]
 async fn check_update(app: AppHandle) -> Result<Option<Available>, String> {
     update::check(&app).await
 }
 
 /// The update found by the last look, if any.
-#[tauri::command]
+#[papers_guard::command]
 fn found_update(updates: State<'_, Updates>) -> Option<Available> {
     updates.available()
 }
 
 /// The update installed just before this start, if any.
-#[tauri::command]
+#[papers_guard::command]
 fn installed_update(updates: State<'_, Updates>) -> Option<Installed> {
     updates.installed()
 }
 
 /// Install the update found, and restart.
-#[tauri::command]
+#[papers_guard::command]
 async fn install_update(app: AppHandle) -> Result<(), String> {
     update::install(&app).await
 }
@@ -894,4 +894,19 @@ pub fn run() {
             }
             _ => {}
         });
+}
+
+#[cfg(test)]
+mod guarded {
+    /// Every command of the app is `papers_guard::command`: a panic in one is its error, not the page left waiting
+    /// or the app ended.
+    #[test]
+    fn every_command_is_guarded() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let unguarded = ["#[tauri", "::command"].concat();
+        for entry in std::fs::read_dir(root.join("src")).unwrap().flatten() {
+            let text = std::fs::read_to_string(entry.path()).unwrap_or_default();
+            assert!(!text.contains(&unguarded), "{}: a command not guarded: #[papers_guard::command]", entry.path().display());
+        }
+    }
 }
